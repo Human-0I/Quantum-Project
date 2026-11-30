@@ -1,4 +1,3 @@
-import numpy as np
 from emulator.gates import get_gate
 from emulator.quantum_register import QuantumRegister
 from emulator.operations import tensor_product, concatenate, inverse
@@ -11,7 +10,7 @@ class Executor:
         self.selections = {}
         self.operators = {}
         self.results = {}
-        self.rng = np.random.default_rng(seed)
+        self.rng = __import__("numpy").random.default_rng(seed)
 
     def get_operator(self, name):
         if name in self.operators:
@@ -25,11 +24,26 @@ class Executor:
 
         if name in self.selections:
             parent_name, target_qubits = self.selections[name]
-            if parent_name not in self.registers:
-                raise ValueError(f"Source register '{parent_name}' no longer exists.")
             return self.registers[parent_name], target_qubits
 
         raise ValueError(f"Unknown register '{name}'")
+
+    def show_probabilities(self, register, targets):
+        probabilities = {}
+
+        for index, probability in enumerate(register.probabilities()):
+            bits = format(index, f"0{register.qubit_count}b")
+            selected_bits = "".join(bits[q] for q in targets)
+
+            if selected_bits not in probabilities:
+                probabilities[selected_bits] = 0
+
+            probabilities[selected_bits] += probability
+
+        print("\nMeasurement probabilities:")
+
+        for bits, probability in sorted(probabilities.items()):
+            print(f"  {bits}: {probability:.4f} " f"({probability * 100:.2f}%)")
 
     def run(self, instructions):
         for item in instructions:
@@ -37,21 +51,30 @@ class Executor:
             args = item.arguments
 
             if name == "INITIALIZE":
-                register_name, count = args
+                register_name = args[0]
+                count = int(args[1])
+
+                initial_state = None
+
+                if len(args) == 4:
+                    initial_state = [0] * (2**count)
+                    initial_state[int(args[3], 2)] = 1
+
                 self.registers[register_name] = QuantumRegister(
-                    register_name, int(count)
+                    register_name, count, initial_state
                 )
+
                 print(f"Initialized {register_name} with {count} qubit(s).")
 
             elif name == "SELECT":
                 selected, source, offset, count = args
                 parent, source_targets = self.get_register_and_targets(source)
+
                 offset, count = int(offset), int(count)
 
-                if offset < 0 or offset + count > len(source_targets):
-                    raise ValueError(f"SELECT range is outside register '{source}'.")
+                if offset + count > len(source_targets):
+                    raise ValueError("SELECT range is outside the register.")
 
-                # Store the original register name and the selected qubit indexes.
                 if source in self.registers:
                     parent_name = source
                 else:
@@ -61,43 +84,73 @@ class Executor:
                     parent_name,
                     source_targets[offset : offset + count],
                 )
-                print(f"Selected {count} qubit(s) from {source} " f"into {selected}.")
+
+                print(f"Selected {count} qubit(s) into {selected}.")
 
             elif name == "TENSOR":
                 target, first, second = args
                 self.operators[target] = tensor_product(
                     self.get_operator(first), self.get_operator(second)
                 )
-                print(f"Created operator {target} using TENSOR.")
+
+                print(f"Created operator {target} using TENSOR {first} {second}.")
 
             elif name == "CONCAT":
                 target, first, second = args
                 self.operators[target] = concatenate(
                     self.get_operator(first), self.get_operator(second)
                 )
+
                 print(f"Created operator {target} using CONCAT.")
 
             elif name == "INVERSE":
                 target, source = args
                 self.operators[target] = inverse(self.get_operator(source))
+
                 print(f"Created inverse operator {target}.")
 
             elif name == "APPLY":
                 operator_name, register_name = args
                 register, targets = self.get_register_and_targets(register_name)
+
                 register.apply(self.get_operator(operator_name), targets)
+
                 print(f"Applied {operator_name} to {register_name}.")
+
+            elif name == "CONTROL":
+                gate, register_name, control, target = args
+                register, targets = self.get_register_and_targets(register_name)
+
+                control = int(control)
+                target = int(target)
+
+                register.controlled_apply(
+                    self.get_operator(gate), targets[control], targets[target]
+                )
+
+                print(f"Applied controlled-{gate} to {register_name}.")
+
+            elif name == "PROBABILITIES":
+                register, targets = self.get_register_and_targets(args[0])
+                self.show_probabilities(register, targets)
 
             elif name == "MEASURE":
                 register_name, result_name = args
                 register, targets = self.get_register_and_targets(register_name)
+
+                self.show_probabilities(register, targets)
+
                 result = measure_register(register, targets, self.rng)
+
+                # A result name can be reused.
                 self.results[result_name] = result
-                print(f"Measurement {result_name} = {result}")
-                register.display()
+
+                print(f"\nMeasurement {result_name} = {result}")
 
         print("\nExecution finished.")
+
         if self.results:
-            print("Measurement results:")
+            print("\nMeasurement results:")
+
             for name, result in self.results.items():
                 print(f"  {name} = {result}")
