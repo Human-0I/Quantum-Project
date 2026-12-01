@@ -63,8 +63,11 @@ For a two-qubit register, the state vector order is:
 $$
 |\psi\rangle =
 \begin{bmatrix}
-a_{00} & a_{01} & a_{10} & a_{11}
-\end{bmatrix}^{T}
+a_{00} \\
+a_{01} \\
+a_{10} \\
+a_{11}
+\end{bmatrix}
 $$
 The probability of measuring a basis state is the squared magnitude of its
 amplitude:

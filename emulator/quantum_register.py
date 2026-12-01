@@ -5,7 +5,9 @@ from emulator.operations import apply_operator_to_qubits
 class QuantumRegister:
     def __init__(self, name, qubit_count, initial_state=None):
         if qubit_count < 1:
-            raise ValueError("A quantum register must contain at least one qubit.")
+            raise ValueError("A quantum register must contain at least one qubit")
+        if qubit_count > 15:
+            raise ValueError("The max qubits is 25 No RAM for that dude")
 
         self.name = name
         self.qubit_count = qubit_count
