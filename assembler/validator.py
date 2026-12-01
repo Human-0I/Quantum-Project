@@ -1,4 +1,16 @@
+import re
 from emulator.gates import get_gate
+
+
+def get_all_instructions(instructions):
+    for item in instructions:
+        yield item
+
+        if item.name in ("IF", "WHILE"):
+            yield from get_all_instructions(item.body)
+
+            if item.name == "IF":
+                yield from get_all_instructions(item.else_body)
 
 
 def validate_program(instructions):
@@ -6,7 +18,7 @@ def validate_program(instructions):
     operators = set()
     classical_results = set()
 
-    for item in instructions:
+    for item in get_all_instructions(instructions):
         name = item.name
         args = item.arguments
         line = item.line_number
@@ -147,6 +159,22 @@ def validate_program(instructions):
 
             # Reusing a result name is allowed.
             classical_results.add(result)
+        # ? validate while and if
+        elif name in ("IF", "WHILE"):
+            if len(args) != 1:
+                fail(f"{name} requires one condition")
 
+            match = re.fullmatch(r"(\w+)\s*(==|!=)\s*\[([01,\s]*)\]", args[0])
+
+            if not match:
+                fail("invalid condition syntax")
+
+            result_name = match.group(1)
+
+            if result_name not in classical_results:
+                fail(
+                    f"measurement result '{result_name}' "
+                    "must be created before the condition"
+                )
         else:
             fail(f"unknown instruction '{name}'")

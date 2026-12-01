@@ -1,3 +1,4 @@
+import re
 from emulator.gates import get_gate
 from emulator.quantum_register import QuantumRegister
 from emulator.operations import tensor_product, concatenate, inverse
@@ -45,7 +46,37 @@ class Executor:
         for bits, probability in sorted(probabilities.items()):
             print(f"  {bits}: {probability:.4f} " f"({probability * 100:.2f}%)")
 
+    def check_condition(self, condition):
+        match = re.fullmatch(r"(\w+)\s*(==|!=)\s*\[([01,\s]*)\]", condition)
+
+        if not match:
+            raise ValueError(f"Invalid condition: {condition}")
+
+        result_name, operator, expected_text = match.groups()
+
+        if result_name not in self.results:
+            raise ValueError(f"Measurement result '{result_name}' does not exist")
+
+        expected = [int(bit) for bit in expected_text if bit in "01"]
+
+        actual = self.results[result_name]
+
+        if operator == "==":
+            return actual == expected
+
+        return actual != expected
+
     def run(self, instructions):
+        self._run_block(instructions)
+
+        print("\nExecution finished.")
+        if self.results:
+            print("Measurement results:")
+            for name, result in self.results.items():
+                print(f"  {name} = {result}")
+
+    def _run_block(self, instructions):
+
         for item in instructions:
             name = item.name
             args = item.arguments
@@ -147,10 +178,22 @@ class Executor:
 
                 print(f"\nMeasurement {result_name} = {result}")
 
-        print("\nExecution finished.")
+            # ? the part of while and if-then
+            elif name == "IF":
+                condition = args[0]
 
-        if self.results:
-            print("\nMeasurement results:")
+                if self.check_condition(condition):
+                    self._run_block(item.body)
+                else:
+                    self._run_block(item.else_body)
 
-            for name, result in self.results.items():
-                print(f"  {name} = {result}")
+            elif name == "WHILE":
+                condition = args[0]
+                iterations = 0
+
+                while self.check_condition(condition):
+                    self._run_block(item.body)
+
+                    iterations += 1
+                    if iterations >= 1000:
+                        raise RuntimeError("WHILE loop exceeded 1000 iterations")

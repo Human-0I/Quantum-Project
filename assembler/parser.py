@@ -25,97 +25,90 @@ def parse_simple(line, line_number):
     return Instruction(name, arguments, line_number)
 
 
-def parse_text(source):
-    lines = []
+def parse_block(lines, index=0, stop_words=None):
+    instructions = []
+    stop_words = stop_words or set()
+    stack = []
 
-    for number, line in enumerate(source.splitlines(), start=1):
-        line = line.split("//", 1)[0]
-        line = line.strip()
+    while index < len(lines):
+        line_number = index + 1
+        line = lines[index].split("//", 1)[0].strip()
+        index += 1
 
         if not line or line.startswith("#"):
             continue
 
-        lines.append((number, line))
+        first_word = line.split()[0].upper()
 
-    def parse_block(index, stop_at_brace=False):
-        instructions = []
+        if first_word in stop_words:
+            return instructions, index, first_word
 
-        while index < len(lines):
-            line_number, line = lines[index]
+        if first_word in ("IF", "WHILE"):
+            match = re.fullmatch(r"(IF|WHILE)\s+(.+)", line, re.IGNORECASE)
+            if not match:
+                raise ValueError(f"Line {line_number}: invalid {first_word} syntax")
 
-            if line == "}":
-                if stop_at_brace:
-                    return instructions, index + 1
-                raise ValueError(f"Line {line_number}: unexpected '}}'")
+            name = match.group(1).upper()
+            condition = match.group(2).strip()
 
-            # WHILE (RES != [10]) {
-            match = re.fullmatch(
-                r"WHILE\s*\(\s*(\w+)\s*(==|!=)\s*(\[[01]*\])\s*\)\s*\{",
-                line,
-                re.IGNORECASE,
+            if condition.startswith("(") and condition.endswith(")"):
+                condition = condition[1:-1].strip()
+
+            instruction = Instruction(
+                name=name, arguments=[condition], line_number=line_number
             )
 
-            if match:
-                result_name, operator, expected = match.groups()
+            instructions.append(instruction)
 
-                body, next_index = parse_block(index + 1, stop_at_brace=True)
+            if name == "IF":
+                body, index, ending = parse_block(lines, index, {"ELSE", "ENDIF"})
 
-                instructions.append(
-                    Instruction(
-                        "WHILE",
-                        [result_name, operator, expected],
-                        line_number,
-                        body=body,
+                instruction.body = body
+
+                if ending == "ELSE":
+                    else_body, index, ending = parse_block(lines, index, {"ENDIF"})
+                    instruction.else_body = else_body
+
+                if ending != "ENDIF":
+                    raise ValueError(f"Line {line_number}: IF block is missing ENDIF")
+
+            else:
+                body, index, ending = parse_block(lines, index, {"ENDWHILE"})
+                instruction.body = body
+
+                if ending != "ENDWHILE":
+                    raise ValueError(
+                        f"Line {line_number}: WHILE block is missing ENDWHILE"
                     )
-                )
 
-                index = next_index
-                continue
+            continue
 
-            # IF (RES == [10]) THEN APPLY CNOT R ELSE APPLY H R
-            match = re.fullmatch(
-                r"IF\s*\(\s*(\w+)\s*(==|!=)\s*(\[[01]*\])\s*\)"
-                r"\s*THEN\s*(.*?)\s*ELSE\s*(.*)",
-                line,
-                re.IGNORECASE,
+        if first_word in ("ELSE", "ENDIF", "ENDWHILE"):
+            raise ValueError(f"Line {line_number}: unexpected {first_word}")
+
+        # Keep your existing operator-definition handling here.
+        tokens = tokenize_line(line)
+
+        if len(tokens) >= 2 and tokens[1].upper() in {"TENSOR", "CONCAT", "INVERSE"}:
+            instruction_name = tokens[1].upper()
+            arguments = [tokens[0]] + tokens[2:]
+        else:
+            instruction_name = tokens[0].upper()
+            arguments = tokens[1:]
+
+        instructions.append(
+            Instruction(
+                name=instruction_name, arguments=arguments, line_number=line_number
             )
+        )
 
-            if match:
-                result_name, operator, expected, then_text, else_text = match.groups()
+    return instructions, index, None
 
-                then_instruction = parse_simple(then_text, line_number)
 
-                else_instruction = parse_simple(else_text, line_number)
+def parse_text(source):
+    lines = source.splitlines()
+    instructions, index, ending = parse_block(lines)
 
-                if then_instruction is None or else_instruction is None:
-                    raise ValueError(f"Line {line_number}: invalid IF branches")
-
-                instructions.append(
-                    Instruction(
-                        "IF",
-                        [result_name, operator, expected],
-                        line_number,
-                        body=[then_instruction],
-                        else_body=[else_instruction],
-                    )
-                )
-
-                index += 1
-                continue
-
-            instruction = parse_simple(line, line_number)
-
-            if instruction:
-                instructions.append(instruction)
-
-            index += 1
-
-        if stop_at_brace:
-            raise ValueError("WHILE block is missing closing '}'")
-
-        return instructions, index
-
-    instructions, _ = parse_block(0)
     return instructions
 
 

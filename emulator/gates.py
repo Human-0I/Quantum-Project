@@ -35,23 +35,9 @@ def get_gate(name):
     # ? R(0)
     match = re.fullmatch(r"R\(([^)]+)\)", key)
     if match:
-        angle_text = match.group(1).upper().replace(" ", "")
         try:
-            if "PI" in angle_text:
-                phase_match = re.fullmatch(
-                    r"([+-]?)PI(?:/(\d+(?:\.\d+)?))?", angle_text
-                )
-                if not phase_match:
-                    raise ValueError
-                sign = -1 if phase_match.group(1) == "-" else 1
-                divisor = float(phase_match.group(2)) if phase_match.group(2) else 1.0
-                if divisor == 0:
-                    raise ValueError
-                angle = sign * math.pi / divisor
-            else:
-                angle = float(angle_text)
+            angle = float(match.group(1))
         except ValueError:
             raise ValueError(f"Invalid phase angle in gate '{name}'")
-        return np.array([[1, 0], [0, np.exp(1j * angle)]], dtype=complex)
 
-    raise ValueError(f"Unknown gate '{name}'")
+        return np.array([[1, 0], [0, np.exp(1j * angle)]], dtype=complex)

@@ -33,3 +33,54 @@ def test_bell_state_has_only_00_and_11():
     assert abs(probabilities[3] - 0.5) < 1e-9
     assert abs(probabilities[1]) < 1e-9
     assert abs(probabilities[2]) < 1e-9
+
+
+def test_if_else_execution():
+    computer = run_program("""
+    INITIALIZE R 1
+    MEASURE R RES
+
+    IF RES == [0]
+        APPLY X R
+    ELSE
+        APPLY Z R
+    ENDIF
+    """)
+
+    result = computer.results["RES"]
+    probabilities = computer.registers["R"].probabilities()
+
+    if result == [0]:
+        assert abs(probabilities[1] - 1.0) < 1e-9
+    else:
+        assert abs(probabilities[0] - 1.0) < 1e-9
+
+
+def test_if_else_on_selected_qubit():
+    computer = run_program("""
+    INITIALIZE R 2
+    MEASURE R RES
+    SELECT S R 0 1
+
+    IF RES == [0, 0]
+        APPLY X S
+    ELSE
+        APPLY H S
+    ENDIF
+    """)
+
+    assert computer.registers["R"].state.shape == (4,)
+
+
+def test_while_execution():
+    computer = run_program("""
+    INITIALIZE R 1
+    MEASURE R RES
+
+    WHILE RES != [1]
+        APPLY X R
+        MEASURE R RES
+    ENDWHILE
+    """)
+
+    assert computer.results["RES"] == [1]

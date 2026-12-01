@@ -27,3 +27,11 @@ def test_inverse_of_h_is_h():
 def test_phase_gate():
     gate = get_gate("R(0)")
     assert np.allclose(gate, np.eye(2))
+
+
+def test_phase_gate_numeric_angle():
+    gate = get_gate("R(1.57079632679)")
+
+    assert gate.shape == (2, 2)
+    assert abs(gate[0, 0] - 1) < 1e-9
+    assert abs(gate[1, 1] - 1j) < 1e-6
