@@ -1,25 +1,59 @@
-# Quantum-Project Assembler and Emulator
+# Quantum Computer Assembler and Emulator
 
-A student project that parses a small quantum assembly language and executes it using a state-vector emulator.
+A small quantum assembly language and state-vector emulator implemented in Python.
+The project uses NumPy for matrix and vector calculations. It does not use Qiskit,
+Cirq, or another quantum-computing framework.
 
 ## Requirements
-- Python 3.10+
+
 - NumPy
-- Pytest (for tests)
+- Pytest (only needed to run the tests)
 
+## Run a program
 
-## Run an example
+Pass a `.qasm` file to `main.py`:
+
 ```bash
 python main.py examples/superposition.qasm
+```
+
+Other examples:
+
+```bash
 python main.py examples/bell_state.qasm
 python main.py examples/selected_measurement.qasm
+python main.py examples/custom_state.qasm
+python main.py examples/phase_gate.qasm
+python main.py examples/if_while.qasm
 ```
 
-## Run tests
+The program is parsed, validated, and then executed. Measurement probabilities
+are printed before measurement, and the measured classical results are printed
+at the end.
+
+## Run the tests
+
 ```bash
-python -m pytest -v  
+python -m pytest -v
 ```
 
-Read `docs/assembly_language.md` for the language syntax and `docs/project_documentation.md` for the design overview.
+## Documentation
 
-This project implements quantum operations itself and does not use Qiskit, Cirq, or another quantum computing framework.
+- `docs/assembly_language.md` explains the assembly instructions and syntax.
+- `docs/project_documentation.md` describes the design, execution flow, examples,
+  and current limitations.
+
+## Main features
+
+- Configurable quantum registers, starting from one qubit.
+- State-vector representation using complex NumPy arrays.
+- Hadamard, Pauli-X/Y/Z, identity, CNOT, and numeric phase-shift gates.
+- Tensor product, operator concatenation, and inverse operations.
+- Selection and measurement of individual or multiple qubits.
+- Measurement probabilities and state collapse.
+- Controlled single-qubit operations.
+- Classical `IF / ELSE / WHILE` control flow based on measurement results.
+- Validation and error reporting for assembly programs.
+
+The simulator is educational: it represents the complete state vector in
+classical memory, so memory usage grows exponentially with the number of qubits.

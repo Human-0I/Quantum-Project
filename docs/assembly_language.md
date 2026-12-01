@@ -1,111 +1,257 @@
+# Quantum Assembly Language Reference
 
-# Quantum Assembly Language
+This document describes the instructions accepted by the parser in this project.
+Each instruction is written on its own line. Keywords are case-insensitive.
 
 ## 1. Comments
 
-Lines beginning with `#` or containing `//` comments are supported.
+A line beginning with `#` is a comment. Text after `//` is also treated as a
+comment by the block parser.
 
-## 2. Register Initialization
+```text
+# This is a comment
+INITIALIZE R 1 // create a one-qubit register
+```
 
-Syntax:
+## 2. Register initialization
 
-    INITIALIZE R 2
+```text
+INITIALIZE R 1
+INITIALIZE Q 3
+```
 
-Creates a two-qubit register initialized to |00>.
+Creates a register with the given number of qubits. The initial state is the
+all-zero computational basis state: `|0>` for one qubit, `|00>` for two qubits,
+and so on.
 
-Custom computational basis state:
+The minimum register size is **one qubit**.
 
-    INITIALIZE R 2 STATE 10
+A computational basis state can also be selected at initialization:
 
-Creates a register initialized to |10>.
+```text
+INITIALIZE R 2 STATE 10
+```
 
-The number of binary digits must match the register's qubit count.
+The bit string must contain exactly as many bits as the register has qubits.
+This feature initializes a basis state; it does not accept an arbitrary
+superposition vector in assembly syntax.
 
-## 3. Quantum Gates
+## 3. Supported gates
 
-Supported gates:
+| Gate | Description |
+|---|---|
+| `H` | Hadamard gate |
+| `X` | Pauli-X gate |
+| `Y` | Pauli-Y gate |
+| `Z` | Pauli-Z gate |
+| `I` | 2x2 identity gate |
+| `I2` | Alias for the same 2x2 identity gate |
+| `CNOT` | Two-qubit controlled-NOT gate |
+| `R(angle)` | Phase-shift gate, with a numeric angle in radians |
 
-- H: Hadamard
-- X: Pauli-X
-- Y: Pauli-Y
-- Z: Pauli-Z
-- I: Identity
-- I2: Also Identity عشان في اللاب
-- CNOT: Controlled-NOT
-- R(angle): Phase-shift gate
+The phase gate is:
 
-## 4. Operator Construction
+$$
+R(\theta)=
+\begin{bmatrix}
+1 & 0 \\
+0 & e^{i\theta}
+\end{bmatrix}
+$$
 
-Tensor product:
+Example:
 
-    U TENSOR H H
+```text
+INITIALIZE R 1
+APPLY H R
+APPLY R(1.5707963) R
+MEASURE R RES
+```
 
-Concatenation:
+`R(angle)` accepts a number that Python can convert to a floating-point value.
+Angles are in radians. Expressions such as `PI/2` are not supported.
 
-    U CONCAT U1 U2
+## 4. Building operators
 
-Inverse:
+### Tensor product
 
-    U INVERSE H
+```text
+U TENSOR H H
+```
 
-## 5. Applying Operations
+Builds `U = H ⊗ H`. The resulting matrix acts on two qubits.
 
-    APPLY H R
+### Concatenation
 
-Applies the operator to the register.
+```text
+U CONCAT U1 U2
+```
 
-## 6. Selecting Qubits
+Builds a combined operator. The first operator runs first, followed by the
+second operator; internally the resulting matrix is `U2 @ U1`.
 
-    SELECT S R 0 1
+### Inverse
 
-Selects one qubit starting at offset zero.
+```text
+U INVERSE H
+```
 
-## 7. Controlled Operations
+Creates the conjugate transpose (adjoint) of the source operator.
 
-Syntax:
+## 5. Applying an operator
 
-    CONTROL X R 0 1
+```text
+INITIALIZE R 1
+APPLY H R
+```
 
-Applies X to qubit 1 when qubit 0 is |1>.
+`APPLY operator register_or_selection` applies the operator to every qubit in
+the named register or selection.
 
-Other single-qubit gates can also be controlled:
+The matrix dimension must match the number of target qubits:
+- One target qubit requires a 2x2 matrix.
+- Two target qubits require a 4x4 matrix.
+- In general, `k` target qubits require a `2^k` by `2^k` matrix.
 
-    CONTROL H R 0 1
+For example, `APPLY X R` is valid when `R` contains one qubit. For a two-qubit
+register, select one qubit first, or build a two-qubit operator such as
+`X ⊗ I`.
 
-The control and target indices are zero-based.
+## 6. Selecting qubits
+
+```text
+INITIALIZE R 2
+SELECT S R 0 1
+APPLY X S
+```
+
+`SELECT selection source offset count` creates a named view of consecutive
+qubits in a register or an existing selection. Indices are zero-based.
+
+The selection refers to the original register; applying a gate or measuring
+the selection changes the corresponding qubits in that original register.
+
+## 7. Controlled operations
+
+```text
+INITIALIZE R 2
+CONTROL X R 0 1
+```
+
+Applies the X gate to target qubit 1 only when control qubit 0 is `|1>`.
+
+A single-qubit gate can be controlled, for example:
+
+```text
+CONTROL H R 0 1
+```
+
+The syntax is `CONTROL gate register_or_selection control_index target_index`.
+The control and target must be different valid qubit indices. The implementation
+supports one control qubit and one target qubit.
 
 ## 8. Probabilities
 
-    PROBABILITIES R
+```text
+PROBABILITIES R
+```
 
-Displays the probability of every computational basis outcome without measuring or changing the quantum state.
+Displays the probabilities of the computational basis outcomes without
+performing measurement or changing the state.
+
+Probabilities can also be displayed for a selection:
+
+```text
+SELECT S R 0 1
+PROBABILITIES S
+```
 
 ## 9. Measurement
 
-    MEASURE R RESULT
+```text
+MEASURE R RES
+```
 
-Measures the selected register and stores the classical result under RESULT.
+Measures all qubits in `R`, collapses the quantum state, and stores the
+classical bit list in `RES`.
 
-Probabilities are displayed immediately before measurement.
+A selection can be measured instead:
 
-Measurement collapses the quantum state.
+```text
+SELECT S R 0 1
+MEASURE S RES
+```
 
-## 10. Qubit Ordering
+Only the selected qubits are measured. The rest of the original register
+remains in the corresponding collapsed state.
 
-Qubit 0 is the left-most bit in displayed basis states.
+A result name can be reused. A later measurement with the same name replaces
+the previous result.
 
-For example:
+## 10. Classical conditions and loops
 
-    |10>
+Conditions use a previously created measurement result and compare it with a
+bit list. The supported comparison operators are `==` and `!=`.
 
-Qubit 0 = 1 and qubit 1 = 0.
+### IF / ELSE
 
-This convention is used consistently by SELECT, CONTROL, APPLY, and MEASURE.
+```text
+MEASURE R RES
 
-## 11. Limitations
+IF RES == [1, 0]
+    APPLY CNOT R
+ELSE
+    APPLY H R
+ENDIF
+```
 
-- This is a classical state-vector simulator.
-- Memory requirements grow exponentially with the number of qubits.
-- Custom initialization currently supports computational basis states.
-- CONTROL supports one control qubit and one target qubit.
-- Classical IF, ELSE, and WHILE blocks are not implemented because they are outside the required project description.
+The `IF` body runs when the condition is true. Otherwise, the `ELSE` body runs.
+The `ELSE` block is optional.
+
+### WHILE
+
+```text
+INITIALIZE R 1
+MEASURE R RES
+
+WHILE RES != [1]
+    APPLY X R
+    MEASURE R RES
+ENDWHILE
+```
+
+The condition is checked before every iteration. The body must update the
+measurement result when the loop is expected to terminate. The executor stops
+a loop that reaches 1,000 iterations and reports an error.
+
+### Block syntax
+
+- `IF condition` begins a conditional block.
+- `ELSE` begins the alternative branch.
+- `ENDIF` ends an IF block.
+- `WHILE condition` begins a loop.
+- `ENDWHILE` ends a WHILE block.
+
+Blocks can be nested. The current syntax uses separate lines for block markers;
+inline `THEN` syntax and braces are not supported.
+
+## 11. Qubit ordering
+
+Qubit index 0 is the left-most (most-significant) bit in a displayed basis
+state. For example, in `|10>`, qubit 0 is `1` and qubit 1 is `0`.
+
+This convention is used by selection, controlled operations, and measurement.
+
+## 12. Current limitations
+
+- This is a classical state-vector simulator, not a physical quantum computer.
+- A state vector for `n` qubits has `2^n` complex amplitudes, so memory and
+  computation grow exponentially with the qubit count.
+- Assembly custom initialization supports computational basis states only.
+- `R(angle)` accepts numeric radians, not symbolic expressions such as `PI/2`.
+- `CONTROL` supports one control and one target qubit.
+- Classical conditions support measurement-result lists with `==` and `!=`.
+- The executor has a 1,000-iteration safety limit for each WHILE loop.
+- Validation checks the structure and many operands, but some runtime properties,
+  such as an operator matrix having the right dimension for a target selection,
+  are checked when the operation is executed.

@@ -195,5 +195,5 @@ class Executor:
                     self._run_block(item.body)
 
                     iterations += 1
-                    if iterations >= 1000:
-                        raise RuntimeError("WHILE loop exceeded 1000 iterations")
+                    if iterations >= 20:
+                        raise RuntimeError("WHILE loop exceeded 20 iterations")

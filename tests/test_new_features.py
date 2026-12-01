@@ -98,3 +98,14 @@ def test_same_control_and_target_rejected():
 
     with pytest.raises(ValueError):
         validate_program(instructions)
+
+
+def test_one_qubit_register_is_supported():
+    computer = run_program("""
+    INITIALIZE R 1
+    APPLY H R
+    """)
+
+    probabilities = computer.registers["R"].probabilities()
+    assert len(probabilities) == 2
+    assert np.allclose(probabilities, [0.5, 0.5])

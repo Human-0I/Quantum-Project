@@ -1,9 +1,5 @@
 # Phase gate example
 INITIALIZE R 1
 APPLY H R
-
-APPLY R(2.5707963) R
-
-
-
+APPLY R(1.5) R
 MEASURE R RES
