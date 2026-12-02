@@ -1,34 +1,37 @@
 import re
 from pathlib import Path
+
 from assembler.instructions import Instruction
 from assembler.lexer import tokenize_line
 
+OPERATOR_COMMANDS = {"TENSOR", "CONCAT", "INVERSE"}
+
 
 def parse_simple(line, line_number):
+    """Convert one ordinary assembly line into an Instruction."""
     tokens = tokenize_line(line)
 
     if not tokens:
         return None
 
-    if len(tokens) >= 2 and tokens[1].upper() in {
-        "TENSOR",
-        "CONCAT",
-        "INVERSE",
-        "CONTROLLED",
-    }:
+    if len(tokens) >= 2 and tokens[1].upper() in OPERATOR_COMMANDS:
         name = tokens[1].upper()
         arguments = [tokens[0]] + tokens[2:]
     else:
         name = tokens[0].upper()
         arguments = tokens[1:]
 
+    # Accept the spelling used in the lab sample as an alias.
+    if name == "INITIALIZER":
+        name = "INITIALIZE"
+
     return Instruction(name, arguments, line_number)
 
 
 def parse_block(lines, index=0, stop_words=None):
+    """Parse instructions until a matching block-ending keyword is found."""
     instructions = []
     stop_words = stop_words or set()
-    stack = []
 
     while index < len(lines):
         line_number = index + 1
@@ -43,7 +46,10 @@ def parse_block(lines, index=0, stop_words=None):
         if first_word in stop_words:
             return instructions, index, first_word
 
-        if first_word in ("IF", "WHILE"):
+        if first_word in {"ELSE", "ENDIF", "ENDWHILE"}:
+            raise ValueError(f"Line {line_number}: unexpected {first_word}")
+
+        if first_word in {"IF", "WHILE"}:
             match = re.fullmatch(r"(IF|WHILE)\s+(.+)", line, re.IGNORECASE)
             if not match:
                 raise ValueError(f"Line {line_number}: invalid {first_word} syntax")
@@ -54,15 +60,11 @@ def parse_block(lines, index=0, stop_words=None):
             if condition.startswith("(") and condition.endswith(")"):
                 condition = condition[1:-1].strip()
 
-            instruction = Instruction(
-                name=name, arguments=[condition], line_number=line_number
-            )
-
+            instruction = Instruction(name, [condition], line_number)
             instructions.append(instruction)
 
             if name == "IF":
                 body, index, ending = parse_block(lines, index, {"ELSE", "ENDIF"})
-
                 instruction.body = body
 
                 if ending == "ELSE":
@@ -71,7 +73,6 @@ def parse_block(lines, index=0, stop_words=None):
 
                 if ending != "ENDIF":
                     raise ValueError(f"Line {line_number}: IF block is missing ENDIF")
-
             else:
                 body, index, ending = parse_block(lines, index, {"ENDWHILE"})
                 instruction.body = body
@@ -83,31 +84,18 @@ def parse_block(lines, index=0, stop_words=None):
 
             continue
 
-        if first_word in ("ELSE", "ENDIF", "ENDWHILE"):
-            raise ValueError(f"Line {line_number}: unexpected {first_word}")
-
-        # Keep your existing operator-definition handling here.
-        tokens = tokenize_line(line)
-
-        if len(tokens) >= 2 and tokens[1].upper() in {"TENSOR", "CONCAT", "INVERSE"}:
-            instruction_name = tokens[1].upper()
-            arguments = [tokens[0]] + tokens[2:]
-        else:
-            instruction_name = tokens[0].upper()
-            arguments = tokens[1:]
-
-        instructions.append(
-            Instruction(
-                name=instruction_name, arguments=arguments, line_number=line_number
-            )
-        )
+        instruction = parse_simple(line, line_number)
+        if instruction is not None:
+            instructions.append(instruction)
 
     return instructions, index, None
 
 
 def parse_text(source):
-    lines = source.splitlines()
-    instructions, index, ending = parse_block(lines)
+    instructions, _, ending = parse_block(source.splitlines())
+
+    if ending is not None:
+        raise ValueError(f"Unexpected block ending: {ending}")
 
     return instructions
 

@@ -14,7 +14,15 @@ Z = np.array([[1, 0], [0, -1]], dtype=complex)
 
 I = np.eye(2, dtype=complex)
 
-CNOT = np.array([[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 0, 1], [0, 0, 1, 0]], dtype=complex)
+CNOT = np.array(
+    [
+        [1, 0, 0, 0],
+        [0, 1, 0, 0],
+        [0, 0, 0, 1],
+        [0, 0, 1, 0],
+    ],
+    dtype=complex,
+)
 
 
 def get_gate(name):
@@ -32,7 +40,7 @@ def get_gate(name):
     if key in gates:
         return gates[key].copy()
 
-    # ? R(0)
+    # Phase-shift gate with an angle in radians.
     match = re.fullmatch(r"R\(([^)]+)\)", key)
     if match:
         try:
@@ -41,3 +49,5 @@ def get_gate(name):
             raise ValueError(f"Invalid phase angle in gate '{name}'")
 
         return np.array([[1, 0], [0, np.exp(1j * angle)]], dtype=complex)
+
+    raise ValueError(f"Unknown gate '{name}'")

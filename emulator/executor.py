@@ -1,8 +1,13 @@
 import re
+
+import numpy as np
+
 from emulator.gates import get_gate
-from emulator.quantum_register import QuantumRegister
-from emulator.operations import tensor_product, concatenate, inverse
 from emulator.measurement import measure_register
+from emulator.operations import concatenate, inverse, tensor_product
+from emulator.quantum_register import QuantumRegister
+
+MAX_WHILE_ITERATIONS = 1000
 
 
 class Executor:
@@ -11,11 +16,16 @@ class Executor:
         self.selections = {}
         self.operators = {}
         self.results = {}
-        self.rng = __import__("numpy").random.default_rng(seed)
+        self.rng = np.random.default_rng(seed)
+
+    # ---------------------------------------------------------
+    # Lookup helpers
+    # ---------------------------------------------------------
 
     def get_operator(self, name):
         if name in self.operators:
             return self.operators[name]
+
         return get_gate(name)
 
     def get_register_and_targets(self, name):
@@ -24,27 +34,65 @@ class Executor:
             return register, list(range(register.qubit_count))
 
         if name in self.selections:
-            parent_name, target_qubits = self.selections[name]
-            return self.registers[parent_name], target_qubits
+            register_name, targets = self.selections[name]
+            return self.registers[register_name], targets
 
-        raise ValueError(f"Unknown register '{name}'")
+        raise ValueError(f"Unknown register or selection '{name}'")
+
+    # ---------------------------------------------------------
+    # Output helpers
+    # ---------------------------------------------------------
+
+    def show_state(self, register):
+        """Print the non-zero amplitudes using Dirac notation."""
+        terms = []
+
+        for index, amplitude in enumerate(register.state):
+            if abs(amplitude) < 1e-10:
+                continue
+
+            bits = format(index, f"0{register.qubit_count}b")
+
+            if abs(amplitude.imag) < 1e-10:
+                value = amplitude.real
+
+                if np.isclose(value, 1):
+                    coefficient = ""
+                elif np.isclose(value, -1):
+                    coefficient = "-"
+                else:
+                    coefficient = f"{value:.4g}"
+            else:
+                coefficient = f"({amplitude.real:.4g}{amplitude.imag:+.4g}j)"
+
+            term = f"{coefficient}|{bits}>"
+
+            if terms and not coefficient.startswith("-"):
+                terms.append("+" + term)
+            else:
+                terms.append(term)
+
+        state_text = "".join(terms) if terms else "0"
+        print(f"|{register.name}> = {state_text}")
 
     def show_probabilities(self, register, targets):
+        """Print probabilities for a register or selected qubits."""
         probabilities = {}
 
         for index, probability in enumerate(register.probabilities()):
             bits = format(index, f"0{register.qubit_count}b")
-            selected_bits = "".join(bits[q] for q in targets)
+            selected_bits = "".join(bits[qubit] for qubit in targets)
+            probabilities[selected_bits] = (
+                probabilities.get(selected_bits, 0.0) + probability
+            )
 
-            if selected_bits not in probabilities:
-                probabilities[selected_bits] = 0
-
-            probabilities[selected_bits] += probability
-
-        print("\nMeasurement probabilities:")
-
+        print("Probabilities:")
         for bits, probability in sorted(probabilities.items()):
-            print(f"  {bits}: {probability:.4f} " f"({probability * 100:.2f}%)")
+            print(f"  {bits}: {probability:.4f} ({probability * 100:.2f}%)")
+
+    # ---------------------------------------------------------
+    # Classical condition handling
+    # ---------------------------------------------------------
 
     def check_condition(self, condition):
         match = re.fullmatch(r"(\w+)\s*(==|!=)\s*\[([01,\s]*)\]", condition)
@@ -52,148 +100,173 @@ class Executor:
         if not match:
             raise ValueError(f"Invalid condition: {condition}")
 
-        result_name, operator, expected_text = match.groups()
+        result_name, comparison, expected_text = match.groups()
 
         if result_name not in self.results:
             raise ValueError(f"Measurement result '{result_name}' does not exist")
 
         expected = [int(bit) for bit in expected_text if bit in "01"]
-
         actual = self.results[result_name]
 
-        if operator == "==":
+        if comparison == "==":
             return actual == expected
 
         return actual != expected
 
+    # ---------------------------------------------------------
+    # Program execution
+    # ---------------------------------------------------------
+
     def run(self, instructions):
         self._run_block(instructions)
 
-        print("\nExecution finished.")
-        if self.results:
-            print("Measurement results:")
-            for name, result in self.results.items():
-                print(f"  {name} = {result}")
-
     def _run_block(self, instructions):
-
-        for item in instructions:
-            name = item.name
-            args = item.arguments
+        for instruction in instructions:
+            name = instruction.name
+            args = instruction.arguments
 
             if name == "INITIALIZE":
-                register_name = args[0]
-                count = int(args[1])
-
-                initial_state = None
-
-                if len(args) == 4:
-                    initial_state = [0] * (2**count)
-                    initial_state[int(args[3], 2)] = 1
-
-                self.registers[register_name] = QuantumRegister(
-                    register_name, count, initial_state
-                )
-
-                print(f"Initialized {register_name} with {count} qubit(s).")
+                self._initialize(args)
 
             elif name == "SELECT":
-                selected, source, offset, count = args
-                parent, source_targets = self.get_register_and_targets(source)
-
-                offset, count = int(offset), int(count)
-
-                if offset + count > len(source_targets):
-                    raise ValueError("SELECT range is outside the register.")
-
-                if source in self.registers:
-                    parent_name = source
-                else:
-                    parent_name = self.selections[source][0]
-
-                self.selections[selected] = (
-                    parent_name,
-                    source_targets[offset : offset + count],
-                )
-
-                print(f"Selected {count} qubit(s) into {selected}.")
+                self._select(args)
 
             elif name == "TENSOR":
-                target, first, second = args
-                self.operators[target] = tensor_product(
-                    self.get_operator(first), self.get_operator(second)
-                )
-
-                print(f"Created operator {target} using TENSOR {first} {second}.")
+                self._build_tensor(args)
 
             elif name == "CONCAT":
-                target, first, second = args
-                self.operators[target] = concatenate(
-                    self.get_operator(first), self.get_operator(second)
-                )
-
-                print(f"Created operator {target} using CONCAT.")
+                self._build_concatenation(args)
 
             elif name == "INVERSE":
-                target, source = args
-                self.operators[target] = inverse(self.get_operator(source))
-
-                print(f"Created inverse operator {target}.")
+                self._build_inverse(args)
 
             elif name == "APPLY":
-                operator_name, register_name = args
-                register, targets = self.get_register_and_targets(register_name)
-
-                register.apply(self.get_operator(operator_name), targets)
-
-                print(f"Applied {operator_name} to {register_name}.")
+                self._apply_operator(args)
 
             elif name == "CONTROL":
-                gate, register_name, control, target = args
-                register, targets = self.get_register_and_targets(register_name)
-
-                control = int(control)
-                target = int(target)
-
-                register.controlled_apply(
-                    self.get_operator(gate), targets[control], targets[target]
-                )
-
-                print(f"Applied controlled-{gate} to {register_name}.")
+                self._apply_controlled_gate(args)
 
             elif name == "PROBABILITIES":
                 register, targets = self.get_register_and_targets(args[0])
                 self.show_probabilities(register, targets)
 
             elif name == "MEASURE":
-                register_name, result_name = args
-                register, targets = self.get_register_and_targets(register_name)
+                self._measure(args)
 
-                self.show_probabilities(register, targets)
-
-                result = measure_register(register, targets, self.rng)
-
-                # A result name can be reused.
-                self.results[result_name] = result
-
-                print(f"\nMeasurement {result_name} = {result}")
-
-            # ? the part of while and if-then
             elif name == "IF":
-                condition = args[0]
-
-                if self.check_condition(condition):
-                    self._run_block(item.body)
-                else:
-                    self._run_block(item.else_body)
+                self._execute_if(instruction)
 
             elif name == "WHILE":
-                condition = args[0]
-                iterations = 0
+                self._execute_while(instruction)
 
-                while self.check_condition(condition):
-                    self._run_block(item.body)
+            else:
+                raise ValueError(f"Unknown instruction '{name}'")
 
-                    iterations += 1
-                    if iterations >= 20:
-                        raise RuntimeError("WHILE loop exceeded 20 iterations")
+    # ---------------------------------------------------------
+    # Register and operator instructions
+    # ---------------------------------------------------------
+
+    def _initialize(self, args):
+        register_name = args[0]
+        qubit_count = int(args[1])
+        initial_state = None
+
+        if len(args) == 4:
+            initial_state = [0] * (2**qubit_count)
+            initial_state[int(args[3], 2)] = 1
+
+        register = QuantumRegister(register_name, qubit_count, initial_state)
+        self.registers[register_name] = register
+        self.show_state(register)
+
+    def _select(self, args):
+        selected, source, offset, count = args
+        register, source_targets = self.get_register_and_targets(source)
+
+        offset = int(offset)
+        count = int(count)
+
+        if offset + count > len(source_targets):
+            raise ValueError("SELECT range is outside the register")
+
+        if source in self.registers:
+            parent_name = source
+        else:
+            parent_name = self.selections[source][0]
+
+        self.selections[selected] = (
+            parent_name,
+            source_targets[offset : offset + count],
+        )
+
+    def _build_tensor(self, args):
+        target, first, second = args
+        self.operators[target] = tensor_product(
+            self.get_operator(first), self.get_operator(second)
+        )
+
+    def _build_concatenation(self, args):
+        target, first, second = args
+        self.operators[target] = concatenate(
+            self.get_operator(first), self.get_operator(second)
+        )
+
+    def _build_inverse(self, args):
+        target, source = args
+        self.operators[target] = inverse(self.get_operator(source))
+
+    def _apply_operator(self, args):
+        operator_name, register_name = args
+        register, targets = self.get_register_and_targets(register_name)
+
+        register.apply(self.get_operator(operator_name), targets)
+        self.show_state(register)
+
+    def _apply_controlled_gate(self, args):
+        gate_name, register_name, control, target = args
+        register, targets = self.get_register_and_targets(register_name)
+
+        control = int(control)
+        target = int(target)
+
+        register.controlled_apply(
+            self.get_operator(gate_name), targets[control], targets[target]
+        )
+        self.show_state(register)
+
+    # ---------------------------------------------------------
+    # Measurement
+    # ---------------------------------------------------------
+
+    def _measure(self, args):
+        register_name, result_name = args
+        register, targets = self.get_register_and_targets(register_name)
+
+        result = measure_register(register, targets, self.rng)
+        self.results[result_name] = result
+
+        result_text = "".join(str(bit) for bit in result)
+        print(f"{result_name.capitalize()} = {result_text}")
+
+    # ---------------------------------------------------------
+    # IF / ELSE / WHILE
+    # ---------------------------------------------------------
+
+    def _execute_if(self, instruction):
+        condition = instruction.arguments[0]
+
+        if self.check_condition(condition):
+            self._run_block(instruction.body)
+        else:
+            self._run_block(instruction.else_body)
+
+    def _execute_while(self, instruction):
+        condition = instruction.arguments[0]
+        iterations = 0
+
+        while self.check_condition(condition):
+            if iterations >= 500:
+                raise RuntimeError(f"WHILE loop exceeded 500 iterations")
+
+            self._run_block(instruction.body)
+            iterations += 1
