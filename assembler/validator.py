@@ -157,7 +157,6 @@ def validate_program(instructions):
             if register not in registers:
                 fail(f"unknown register '{register}'")
 
-            # Reusing a result name is allowed.
             classical_results.add(result)
         # ? validate while and if
         elif name in ("IF", "WHILE"):

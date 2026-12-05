@@ -6,7 +6,6 @@ def tensor_product(first, second):
 
 
 def concatenate(first, second):
-    # The first operator runs first, so the second matrix is on the left.
     return second @ first
 
 
@@ -15,10 +14,7 @@ def inverse(operator):
 
 
 def apply_operator_to_qubits(state, operator, target_qubits, total_qubits):
-    """
-    Apply a k-qubit matrix to selected qubits.
-    Qubit 0 is the left-most / most-significant bit in basis labels.
-    """
+
     targets = list(target_qubits)
     if not targets:
         raise ValueError("At least one target qubit is required.")
@@ -38,7 +34,6 @@ def apply_operator_to_qubits(state, operator, target_qubits, total_qubits):
     result = np.zeros_like(state, dtype=complex)
     target_set = set(targets)
 
-    # Each group contains basis states that differ only on target bits.
     for base in range(2**total_qubits):
         bits = format(base, f"0{total_qubits}b")
         if any(bits[q] == "1" for q in targets):

@@ -1,15 +1,13 @@
 import numpy as np
 from emulator.operations import apply_operator_to_qubits
 
-MAX_QUBITS = 15  # Safety limit for this state-vector emulator.
-
 
 class QuantumRegister:
     def __init__(self, name, qubit_count, initial_state=None):
         if qubit_count < 1:
             raise ValueError("A quantum register must contain at least one qubit")
-        if qubit_count > MAX_QUBITS:
-            raise ValueError(f"This emulator supports up to {MAX_QUBITS} qubits.")
+        if qubit_count > 15:
+            raise ValueError(f"This emulator supports up to 15 qubits.")
 
         self.name = name
         self.qubit_count = qubit_count

@@ -2,10 +2,7 @@ import numpy as np
 
 
 def measure_register(register, target_qubits=None, rng=None):
-    """
-    Measure all or selected qubits.
-    Returns the measured bit string. The original register collapses.
-    """
+
     if rng is None:
         rng = np.random.default_rng()
 
@@ -39,7 +36,6 @@ def measure_register(register, target_qubits=None, rng=None):
 
     chosen = rng.choice(unique_outcomes, p=outcome_probabilities)
 
-    # Keep only basis states consistent with the measured bits.
     collapsed = register.state.copy()
     for index in range(len(collapsed)):
         bits = format(index, f"0{register.qubit_count}b")

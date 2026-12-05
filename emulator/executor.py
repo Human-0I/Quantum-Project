@@ -7,8 +7,6 @@ from emulator.measurement import measure_register
 from emulator.operations import concatenate, inverse, tensor_product
 from emulator.quantum_register import QuantumRegister
 
-MAX_WHILE_ITERATIONS = 1000
-
 
 class Executor:
     def __init__(self, seed=None):
@@ -17,10 +15,6 @@ class Executor:
         self.operators = {}
         self.results = {}
         self.rng = np.random.default_rng(seed)
-
-    # ---------------------------------------------------------
-    # Lookup helpers
-    # ---------------------------------------------------------
 
     def get_operator(self, name):
         if name in self.operators:
@@ -38,10 +32,6 @@ class Executor:
             return self.registers[register_name], targets
 
         raise ValueError(f"Unknown register or selection '{name}'")
-
-    # ---------------------------------------------------------
-    # Output helpers
-    # ---------------------------------------------------------
 
     def show_state(self, register):
         """Print the non-zero amplitudes using Dirac notation."""
@@ -90,10 +80,6 @@ class Executor:
         for bits, probability in sorted(probabilities.items()):
             print(f"  {bits}: {probability:.4f} ({probability * 100:.2f}%)")
 
-    # ---------------------------------------------------------
-    # Classical condition handling
-    # ---------------------------------------------------------
-
     def check_condition(self, condition):
         match = re.fullmatch(r"(\w+)\s*(==|!=)\s*\[([01,\s]*)\]", condition)
 
@@ -112,10 +98,6 @@ class Executor:
             return actual == expected
 
         return actual != expected
-
-    # ---------------------------------------------------------
-    # Program execution
-    # ---------------------------------------------------------
 
     def run(self, instructions):
         self._run_block(instructions)
@@ -161,10 +143,6 @@ class Executor:
 
             else:
                 raise ValueError(f"Unknown instruction '{name}'")
-
-    # ---------------------------------------------------------
-    # Register and operator instructions
-    # ---------------------------------------------------------
 
     def _initialize(self, args):
         register_name = args[0]
@@ -234,10 +212,6 @@ class Executor:
         )
         self.show_state(register)
 
-    # ---------------------------------------------------------
-    # Measurement
-    # ---------------------------------------------------------
-
     def _measure(self, args):
         register_name, result_name = args
         register, targets = self.get_register_and_targets(register_name)
@@ -247,10 +221,6 @@ class Executor:
 
         result_text = "".join(str(bit) for bit in result)
         print(f"{result_name.capitalize()} = {result_text}")
-
-    # ---------------------------------------------------------
-    # IF / ELSE / WHILE
-    # ---------------------------------------------------------
 
     def _execute_if(self, instruction):
         condition = instruction.arguments[0]

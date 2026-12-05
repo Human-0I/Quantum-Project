@@ -40,7 +40,7 @@ def get_gate(name):
     if key in gates:
         return gates[key].copy()
 
-    # Phase-shift gate with an angle in radians.
+    # ? angle in radians.
     match = re.fullmatch(r"R\(([^)]+)\)", key)
     if match:
         try:

@@ -8,7 +8,7 @@ OPERATOR_COMMANDS = {"TENSOR", "CONCAT", "INVERSE"}
 
 
 def parse_simple(line, line_number):
-    """Convert one ordinary assembly line into an Instruction."""
+    # * convert assembly to instruction
     tokens = tokenize_line(line)
 
     if not tokens:
@@ -21,7 +21,6 @@ def parse_simple(line, line_number):
         name = tokens[0].upper()
         arguments = tokens[1:]
 
-    # Accept the spelling used in the lab sample as an alias.
     if name == "INITIALIZER":
         name = "INITIALIZE"
 
@@ -29,7 +28,6 @@ def parse_simple(line, line_number):
 
 
 def parse_block(lines, index=0, stop_words=None):
-    """Parse instructions until a matching block-ending keyword is found."""
     instructions = []
     stop_words = stop_words or set()
 
